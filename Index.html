@@ -1,1 +1,160 @@
 
+<!DOCTYPE html>
+<html>
+<head>
+<base target="_blank">
+<style>
+  :root { --cream:#f3e6c4; --paper:#fbf4df; --ink:#243b41; --coral:#e9735b; --olive:#8d9554; }
+  * { box-sizing: border-box; }
+  body { font-family: 'Trebuchet MS', sans-serif; margin: 0; padding: 20px; background: var(--cream); color: var(--ink); }
+
+  .window { max-width: 1100px; margin: auto; background: var(--coral); border: 10px solid var(--ink); border-radius: 22px; overflow: hidden; }
+  header { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; padding: 12px 18px; background: var(--ink); color: var(--paper); }
+  header h2 { margin: 0; flex: 1; }
+  input { padding: 10px 14px; border: 0; border-radius: 8px; background: var(--paper); width: 280px; max-width: 100%; }
+
+  .layout { display: flex; gap: 14px; padding: 14px; }
+  #grid { flex: 1; display: grid; gap: 14px; align-content: start; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); background: var(--paper); border-radius: 10px; padding: 14px; min-height: 60vh; }
+  #tabs { display: flex; flex-direction: column; gap: 10px; width: 120px; }
+
+  button { font: inherit; font-size: 13px; padding: 7px 12px; border: 2px solid var(--ink); border-radius: 8px; background: var(--paper); color: var(--ink); cursor: pointer; }
+  button:hover { transform: translateY(-2px); }
+  #tabs button { padding: 14px 8px; background: var(--olive); color: var(--paper); font-weight: bold; }
+  #tabs button.on { background: var(--ink); }
+
+  .card { background: #fff9ea; border: 3px solid var(--ink); border-radius: 10px; overflow: hidden; cursor: pointer; transition: transform .15s, box-shadow .15s; }
+  .card:hover { transform: translateY(-4px); box-shadow: 6px 6px 0 var(--ink); }
+  .card h3 { margin: 0; padding: 10px 12px; font-size: 15px; background: var(--coral); color: #fff; }
+  .card.ongoing h3 { background: #d99a2b; }
+  .card.done h3 { background: var(--olive); }
+  .card.closed h3 { background: #9a9688; }
+  .info { padding: 10px 12px; font-size: 13px; }
+  .ctc { font-size: 18px; font-weight: bold; margin-bottom: 6px; }
+  .actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+
+  dialog { border: 6px solid var(--ink); border-radius: 16px; background: var(--paper); color: var(--ink); max-width: 560px; width: 92%; }
+  dialog::backdrop { background: rgba(36,59,65,.6); }
+  dialog h2 { margin-top: 0; color: var(--coral); }
+  dialog p { white-space: pre-wrap; overflow-wrap: anywhere; margin-top: 4px; }
+
+  @media (max-width: 600px) {
+    body { padding: 8px; }
+    .layout { flex-direction: column; }
+    #tabs { flex-direction: row; flex-wrap: wrap; width: auto; }
+    #tabs button { padding: 8px 10px; }
+  }
+</style>
+</head>
+<body>
+  <div class="window">
+    <header>
+      <h2>Placement Jobs</h2>
+      <input id="search" placeholder="Search company, role, location">
+    </header>
+    <div class="layout">
+      <div id="grid">Loading...</div>
+      <div id="tabs"></div>
+    </div>
+  </div>
+  <dialog id="box"></dialog>
+
+<script>
+  let jobs = [];
+  let tab = 'Open';
+  const $ = id => document.getElementById(id);
+  const TABS = {
+    Open: j => !j.status && !j.closed,
+    Ongoing: j => j.status === 'ongoing',
+    Done: j => j.status === 'done',
+    Closed: j => !j.status && j.closed,
+    All: j => true
+  };
+
+  function el(tag, text, parent) {
+    const e = document.createElement(tag);
+    e.textContent = text;
+    parent.appendChild(e);
+    return e;
+  }
+
+  // text with clickable links
+  function rich(parent, text) {
+    const p = el('p', '', parent);
+    text.split(/(https?:\/\/[^\s<>()]+)/).forEach((part, i) => {
+      if (i % 2) el('a', part, p).href = part;
+      else p.append(part);
+    });
+  }
+
+  function statusButtons(job, parent) {
+    const row = el('div', '', parent);
+    row.className = 'actions';
+    [['ongoing', 'Ongoing'], ['done', 'Done'], ['', 'Reset']].forEach(([value, label]) => {
+      if (job.status === value) return;
+      el('button', label, row).onclick = event => {
+        event.stopPropagation();
+        const old = job.status;
+        job.status = value;
+        $('box').close();
+        render();
+        google.script.run
+          .withFailureHandler(err => {
+            job.status = old;
+            render();
+            alert('Not saved: ' + err.message);
+          })
+          .setStatus(job.link, value);
+      };
+    });
+  }
+
+  function show(job) {
+    const box = $('box');
+    box.textContent = '';
+    el('h2', job.company, box);
+    ['role', 'ctc', 'location', 'eligibility', 'deadline', 'how_to_apply'].forEach(k => {
+      el('b', k.replace(/_/g, ' ').toUpperCase(), box);
+      rich(box, job[k] || 'Not mentioned');
+    });
+    el('a', 'Open original mail', box).href = job.link;
+    statusButtons(job, box);
+    el('p', '', box);
+    el('button', 'Close', box).onclick = () => box.close();
+    box.showModal();
+  }
+
+  function render() {
+    $('tabs').textContent = '';
+    Object.keys(TABS).forEach(name => {
+      const b = el('button', name + ' (' + jobs.filter(TABS[name]).length + ')', $('tabs'));
+      if (name === tab) b.className = 'on';
+      b.onclick = () => { tab = name; render(); };
+    });
+
+    const q = $('search').value.toLowerCase();
+    const list = jobs.filter(TABS[tab])
+      .filter(j => (j.company + j.role + j.location).toLowerCase().includes(q));
+
+    $('grid').textContent = list.length ? '' : 'Nothing here yet.';
+    list.forEach(j => {
+      const card = el('div', '', $('grid'));
+      card.className = 'card ' + (j.status || (j.closed ? 'closed' : ''));
+      el('h3', j.company, card);
+      const info = el('div', '', card);
+      info.className = 'info';
+      el('div', j.ctc || 'CTC not mentioned', info).className = 'ctc';
+      el('div', j.location || 'Location not mentioned', info);
+      el('div', j.deadline ? 'Deadline: ' + j.deadline : 'No deadline mentioned', info);
+      statusButtons(j, info);
+      card.onclick = () => show(j);
+    });
+  }
+
+  $('search').oninput = render;
+  google.script.run
+    .withSuccessHandler(data => { jobs = data; render(); })
+    .withFailureHandler(err => $('grid').textContent = err.message)
+    .getJobs();
+</script>
+</body>
+</html>
