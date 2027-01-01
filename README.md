@@ -2,7 +2,7 @@
 
 Turns long college placement mail threads into job cards with CTC, deadline and apply details.
 
-![Placement Tracker with sample data](screenshot.png)
+![Placement Tracker with sample data](Screenshot%202027-01-01%20204949.png)
 
 > **Note:** This screenshot is not real data. Company names and packages are made up, and the image was edited with AI for illustration.
 
