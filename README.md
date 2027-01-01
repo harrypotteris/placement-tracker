@@ -2,6 +2,10 @@
 
 Turns long college placement mail threads into job cards with CTC, deadline and apply details.
 
+![Placement Tracker with sample data](screenshot.png)
+
+> **Note:** This screenshot is not real data. Company names and packages are made up, and the image was edited with AI for illustration.
+
 ## How it works
 Gmail → Google Sheet → LLM extraction → web app with job cards
 
@@ -13,7 +17,7 @@ Gmail → Google Sheet → LLM extraction → web app with job cards
 1. Create a Google Sheet and open Extensions → Apps Script.
 2. Add the `.gs` files and `Index.html`.
 3. In Project Settings → Script properties, add `NVIDIA_KEY`.
-4. Change the sender addresses in `Code.gs`.
+4. Change the sender address in `Code.gs`.
 5. Run `fetchMails`, then `buildJobs` until it logs `0 left`.
 6. Run `setupAuto` once.
 7. Deploy as a web app: Execute as **Me**, access **Only myself**.
